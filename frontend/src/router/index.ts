@@ -1,0 +1,62 @@
+import { createRouter, createWebHistory } from 'vue-router'
+
+import ChatView from '@/views/ChatView.vue'
+import ModulePlaceholder from '@/views/ModulePlaceholder.vue'
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    { path: '/', name: 'chat', component: ChatView, meta: { nav: 'chat', title: '对话' } },
+    {
+      path: '/workbench',
+      name: 'workbench',
+      component: ModulePlaceholder,
+      meta: { nav: 'workbench', title: '工作台', desc: '聚合科研任务与运行状态的工作台。', icon: 'workbench' },
+    },
+    {
+      path: '/knowledge',
+      name: 'knowledge',
+      component: ModulePlaceholder,
+      meta: { nav: 'knowledge', title: '知识库', desc: '论文、代码与技术文档的知识检索。', icon: 'book' },
+    },
+    {
+      path: '/data',
+      name: 'data',
+      component: ModulePlaceholder,
+      meta: { nav: '', title: '数据分析', desc: '数据集接入、质量分析与自适应预处理建议。', icon: 'chart' },
+    },
+    {
+      path: '/literature',
+      name: 'literature',
+      component: ModulePlaceholder,
+      meta: { nav: '', title: '文献与开题辅助', desc: '文献综述、研究现状分析与开题报告撰写。', icon: 'book' },
+    },
+    {
+      path: '/repro',
+      name: 'repro',
+      component: ModulePlaceholder,
+      meta: { nav: '', title: '代码复现与调试', desc: '环境感知、依赖解析、复现指南与错误诊断。', icon: 'code' },
+    },
+    {
+      path: '/experiments',
+      name: 'experiments',
+      component: ModulePlaceholder,
+      meta: { nav: 'experiments', title: '实验记录', desc: '实验指标、误差分析与科研报告生成。', icon: 'flask' },
+    },
+    {
+      path: '/experiences',
+      name: 'experiences',
+      component: ModulePlaceholder,
+      meta: { nav: 'experiences', title: '经验中心', desc: '执行轨迹、可复用科研经验与持续优化。', icon: 'star' },
+    },
+    {
+      path: '/settings',
+      name: 'settings',
+      component: ModulePlaceholder,
+      meta: { nav: 'settings', title: '设置', desc: '模型、数据源与系统参数配置。', icon: 'settings' },
+    },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
+  ],
+})
+
+export default router
