@@ -1,20 +1,27 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
+import { streamChat, type ChatMessage } from '@/api/client'
 import AppIcon from '@/components/AppIcon.vue'
 
 const router = useRouter()
 
 const question = ref('')
-const notice = ref('')
-let noticeTimer: number | undefined
+const messages = ref<ChatMessage[]>([])
+const sessionId = ref<string | null>(null)
+const sending = ref(false)
+const errorMsg = ref('')
+const endRef = ref<HTMLElement | null>(null)
+let controller: AbortController | null = null
+
+const isChat = computed(() => messages.value.length > 0)
 
 const chips = [
-  { label: '搜索相关论文', icon: 'document', to: '/knowledge' },
-  { label: '分析数据集', icon: 'chart', to: '/data' },
-  { label: '生成实验代码', icon: 'code', to: '/repro' },
-  { label: '撰写开题报告', icon: 'book', to: '/literature' },
+  { label: '搜索相关论文', icon: 'document', prompt: '帮我检索时间序列预测领域与「」相关的重要论文。' },
+  { label: '分析数据集', icon: 'chart', prompt: '我想分析一个时间序列数据集，请告诉我应该关注哪些数据质量与统计特征。' },
+  { label: '生成实验代码', icon: 'code', prompt: '请给我一份时间序列预测模型复现所需的实验代码框架。' },
+  { label: '撰写开题报告', icon: 'book', prompt: '帮我梳理时间序列预测方向的研究现状，用于撰写开题报告。' },
 ]
 
 const features = [
@@ -36,91 +43,180 @@ function go(to: string) {
   if (to) router.push(to)
 }
 
-function toast(message: string) {
-  notice.value = message
-  if (noticeTimer) window.clearTimeout(noticeTimer)
-  noticeTimer = window.setTimeout(() => {
-    notice.value = ''
-  }, 2200)
+async function scrollToBottom() {
+  await nextTick()
+  endRef.value?.scrollIntoView({ behavior: 'smooth', block: 'end' })
 }
 
-function onSend() {
-  const text = question.value.trim()
-  if (!text) return
-  toast('已收到你的问题，对话功能正在建设中…')
+function reset() {
+  controller?.abort()
+  controller = null
+  messages.value = []
+  sessionId.value = null
   question.value = ''
+  sending.value = false
+  errorMsg.value = ''
+}
+
+function useChip(prompt: string) {
+  question.value = prompt
+}
+
+async function onSend() {
+  const text = question.value.trim()
+  if (!text || sending.value) return
+
+  errorMsg.value = ''
+  messages.value.push({ role: 'user', content: text })
+  question.value = ''
+
+  // History to send excludes the empty assistant placeholder below.
+  const history = messages.value.map((m) => ({ role: m.role, content: m.content }))
+
+  messages.value.push({ role: 'assistant', content: '' })
+  const assistant = messages.value[messages.value.length - 1]
+  sending.value = true
+  await scrollToBottom()
+
+  controller = new AbortController()
+  try {
+    await streamChat(
+      history,
+      sessionId.value,
+      (event) => {
+        if (event.session_id) sessionId.value = event.session_id
+        if (event.delta) {
+          assistant.content += event.delta
+          scrollToBottom()
+        }
+        if (event.error) {
+          errorMsg.value = event.error
+        }
+      },
+      controller.signal,
+    )
+    if (!assistant.content) assistant.content = '（模型未返回内容，请重试）'
+  } catch (err) {
+    const anyErr = err as { name?: string; message?: string }
+    if (anyErr?.name === 'AbortError') {
+      if (!assistant.content) assistant.content = '（已取消）'
+    } else {
+      errorMsg.value = `对话失败：${anyErr?.message ?? String(err)}`
+      if (!assistant.content) {
+        assistant.content = '（未能获取回复，请检查后端服务与 LLM 配置）'
+      }
+    }
+  } finally {
+    sending.value = false
+    controller = null
+    await scrollToBottom()
+  }
 }
 </script>
 
 <template>
   <div class="chat-page">
-    <div class="chat-inner">
-      <div class="brand-mark"><AppIcon name="wave" :size="34" /></div>
+    <div class="chat-inner" :class="{ 'is-chat': isChat }">
+      <template v-if="!isChat">
+        <div class="brand-mark"><AppIcon name="wave" :size="34" /></div>
+        <h1 class="greeting">你好！我是你的时间序列科研助手</h1>
+        <p class="greeting-sub">我可以陪你进行文献调研、数据分析、实验复现及科研报告生成</p>
+      </template>
 
-      <h1 class="greeting">你好！我是你的时间序列科研助手</h1>
-      <p class="greeting-sub">我可以陪你进行文献调研、数据分析、实验复现及科研报告生成</p>
+      <div v-else class="chat-header">
+        <span class="chat-title">科研对话</span>
+        <button class="link" type="button" @click="reset">
+          <AppIcon name="chat" :size="14" /> 新建对话
+        </button>
+      </div>
+
+      <div v-if="isChat" class="conversation">
+        <div v-for="(m, i) in messages" :key="i" class="msg" :class="m.role">
+          <div class="bubble" :class="m.role">
+            <span v-if="m.content" class="bubble-text">{{ m.content }}</span>
+            <span v-else class="typing"><i></i><i></i><i></i></span>
+          </div>
+        </div>
+        <div ref="endRef"></div>
+      </div>
 
       <div class="ask-box">
         <textarea
           v-model="question"
           class="ask-input"
-          rows="2"
-          placeholder="有什么科研问题想和我探讨吗？例如：分析某篇论文的方法、设计实验方案…"
+          :rows="isChat ? 1 : 2"
+          :placeholder="
+            isChat
+              ? '继续追问…'
+              : '有什么科研问题想和我探讨吗？例如：分析某篇论文的方法、设计实验方案…'
+          "
           @keydown.enter.exact.prevent="onSend"
         ></textarea>
-        <button class="ask-send" type="button" :disabled="!question.trim()" aria-label="发送" @click="onSend">
+        <button
+          class="ask-send"
+          type="button"
+          :disabled="!question.trim() || sending"
+          aria-label="发送"
+          @click="onSend"
+        >
           <AppIcon name="send" :size="18" />
         </button>
       </div>
 
-      <div class="chips">
-        <button v-for="chip in chips" :key="chip.label" class="chip" type="button" @click="go(chip.to)">
-          <AppIcon :name="chip.icon" :size="16" />
-          <span>{{ chip.label }}</span>
-        </button>
-      </div>
+      <div v-if="errorMsg" class="error">{{ errorMsg }}</div>
 
-      <section class="block">
-        <div class="block-head">
-          <h2>你可以试试这些功能</h2>
-          <button class="link" type="button" @click="go('/knowledge')">
-            查看全部 <AppIcon name="arrow-right" :size="14" />
+      <template v-if="!isChat">
+        <div class="chips">
+          <button v-for="chip in chips" :key="chip.label" class="chip" type="button" @click="useChip(chip.prompt)">
+            <AppIcon :name="chip.icon" :size="16" />
+            <span>{{ chip.label }}</span>
           </button>
         </div>
-        <div class="feature-grid">
-          <button v-for="feature in features" :key="feature.title" class="feature-card" type="button" @click="go(feature.to)">
-            <span class="feature-icon" :class="`tint-${feature.color}`">
-              <AppIcon :name="feature.icon" :size="20" />
-            </span>
-            <span class="feature-text">
-              <span class="feature-title">{{ feature.title }}</span>
-              <span class="feature-desc">{{ feature.desc }}</span>
-            </span>
-          </button>
-        </div>
-      </section>
 
-      <section class="block">
-        <div class="block-head">
-          <h2>最近任务</h2>
-          <button class="link" type="button" @click="go('/workbench')">
-            查看全部 <AppIcon name="arrow-right" :size="14" />
-          </button>
-        </div>
-        <ul class="task-list">
-          <li v-for="task in recentTasks" :key="task.title" class="task-row" @click="go(task.to)">
-            <span class="task-icon"><AppIcon name="doc" :size="16" /></span>
-            <span class="task-title">{{ task.title }}</span>
-            <span class="task-time">{{ task.time }}</span>
-            <AppIcon name="arrow-right" :size="14" class="task-arrow" />
-          </li>
-        </ul>
-      </section>
+        <section class="block">
+          <div class="block-head">
+            <h2>你可以试试这些功能</h2>
+            <button class="link" type="button" @click="go('/knowledge')">
+              查看全部 <AppIcon name="arrow-right" :size="14" />
+            </button>
+          </div>
+          <div class="feature-grid">
+            <button
+              v-for="feature in features"
+              :key="feature.title"
+              class="feature-card"
+              type="button"
+              @click="go(feature.to)"
+            >
+              <span class="feature-icon" :class="`tint-${feature.color}`">
+                <AppIcon :name="feature.icon" :size="20" />
+              </span>
+              <span class="feature-text">
+                <span class="feature-title">{{ feature.title }}</span>
+                <span class="feature-desc">{{ feature.desc }}</span>
+              </span>
+            </button>
+          </div>
+        </section>
+
+        <section class="block">
+          <div class="block-head">
+            <h2>最近任务</h2>
+            <button class="link" type="button" @click="go('/workbench')">
+              查看全部 <AppIcon name="arrow-right" :size="14" />
+            </button>
+          </div>
+          <ul class="task-list">
+            <li v-for="task in recentTasks" :key="task.title" class="task-row" @click="go(task.to)">
+              <span class="task-icon"><AppIcon name="doc" :size="16" /></span>
+              <span class="task-title">{{ task.title }}</span>
+              <span class="task-time">{{ task.time }}</span>
+              <AppIcon name="arrow-right" :size="14" class="task-arrow" />
+            </li>
+          </ul>
+        </section>
+      </template>
     </div>
-
-    <transition name="toast">
-      <div v-if="notice" class="toast">{{ notice }}</div>
-    </transition>
   </div>
 </template>
 
@@ -138,6 +234,10 @@ function onSend() {
   align-items: center;
   width: 100%;
   max-width: 920px;
+}
+
+.chat-inner.is-chat {
+  max-width: 820px;
 }
 
 .brand-mark {
@@ -160,6 +260,105 @@ function onSend() {
   text-align: center;
 }
 
+.chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-bottom: 14px;
+}
+
+.chat-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.conversation {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-height: 54vh;
+  overflow-y: auto;
+  padding: 4px 2px 16px;
+}
+
+.msg {
+  display: flex;
+  width: 100%;
+}
+
+.msg.user {
+  justify-content: flex-end;
+}
+
+.msg.assistant {
+  justify-content: flex-start;
+}
+
+.bubble {
+  max-width: 78%;
+  padding: 11px 14px;
+  border-radius: 14px;
+  font-size: 14px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.bubble.user {
+  background: var(--brand);
+  color: #fff;
+  border-bottom-right-radius: 4px;
+}
+
+.bubble.assistant {
+  background: #fff;
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-bottom-left-radius: 4px;
+}
+
+.bubble-text {
+  white-space: pre-wrap;
+}
+
+.typing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+}
+
+.typing i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #c3c8d0;
+  animation: blink 1.2s infinite;
+}
+
+.typing i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.typing i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes blink {
+  0%,
+  80%,
+  100% {
+    opacity: 0.3;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
 .ask-box {
   display: flex;
   align-items: flex-end;
@@ -175,6 +374,7 @@ function onSend() {
 .ask-input {
   flex: 1;
   min-height: 44px;
+  max-height: 140px;
   border: none;
   outline: none;
   resize: none;
@@ -209,6 +409,16 @@ function onSend() {
 
 .ask-send:not(:disabled):hover {
   background: #2b3a5c;
+}
+
+.error {
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #fdecea;
+  color: #c0392b;
+  font-size: 13px;
 }
 
 .chips {
@@ -404,30 +614,6 @@ function onSend() {
   color: #c3c8d0;
 }
 
-.toast {
-  position: fixed;
-  left: 50%;
-  bottom: 36px;
-  transform: translateX(-50%);
-  padding: 10px 18px;
-  border-radius: 999px;
-  background: rgba(31, 42, 68, 0.92);
-  color: #fff;
-  font-size: 13px;
-  z-index: 50;
-}
-
-.toast-enter-active,
-.toast-leave-active {
-  transition: opacity 0.2s, transform 0.2s;
-}
-
-.toast-enter-from,
-.toast-leave-to {
-  opacity: 0;
-  transform: translate(-50%, 6px);
-}
-
 @media (max-width: 900px) {
   .feature-grid {
     grid-template-columns: repeat(2, 1fr);
@@ -445,6 +631,10 @@ function onSend() {
 
   .feature-grid {
     grid-template-columns: 1fr;
+  }
+
+  .bubble {
+    max-width: 88%;
   }
 }
 </style>
