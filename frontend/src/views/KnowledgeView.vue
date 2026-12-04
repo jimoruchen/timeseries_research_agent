@@ -44,6 +44,7 @@ interface QAItem {
   error: string
   asking: boolean
   open: boolean
+  ts?: number
 }
 
 const query = ref('')
@@ -93,6 +94,7 @@ function saveHistory() {
         error: item.error,
         open: false,
         asking: false,
+        ts: item.ts,
       }))
     localStorage.setItem(STORAGE_KEY, JSON.stringify(slim))
   } catch {
@@ -239,7 +241,16 @@ async function ask() {
   history.value.forEach((entry) => {
     entry.open = false
   })
-  history.value.push({ id: ++seq, question: text, answer: '', sources: [], error: '', asking: true, open: true })
+  history.value.push({
+    id: ++seq,
+    question: text,
+    answer: '',
+    sources: [],
+    error: '',
+    asking: true,
+    open: true,
+    ts: Date.now(),
+  })
   const item = history.value[history.value.length - 1]
 
   const controller = new AbortController()
@@ -489,7 +500,7 @@ onMounted(() => {
         </button>
       </div>
 
-      <p v-if="history.length === 0" class="muted" style="margin-top: 12px">还没有问答记录，输入问题开始吧。</p>
+      <p v-if="history.length === 0" class="muted">还没有问答记录，输入问题开始吧。</p>
 
       <div class="qa-list">
         <div ref="listTop"></div>
@@ -552,16 +563,16 @@ onMounted(() => {
 
 .kb-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
 
 .card {
-  background: #fff;
+  background: var(--color-surface);
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   padding: 20px;
-  box-shadow: 0 6px 20px rgba(24, 39, 75, 0.04);
+  box-shadow: var(--shadow-sm);
 }
 
 .card h2 {
@@ -629,17 +640,17 @@ onMounted(() => {
 }
 
 .link.danger {
-  color: #d9534f;
+  color: var(--color-danger-strong);
 }
 
 .msg {
   margin: 10px 0 0;
   font-size: 13px;
-  color: #1f9d63;
+  color: var(--color-success);
 }
 
 .msg.err {
-  color: #c0392b;
+  color: var(--color-danger-strong);
 }
 
 .paper-list {
@@ -709,7 +720,7 @@ onMounted(() => {
   margin-top: 10px;
   padding: 10px 12px;
   border-radius: 10px;
-  background: #fafbfd;
+  background: var(--color-surface-subtle);
   border: 1px solid var(--line);
 }
 
@@ -753,18 +764,18 @@ onMounted(() => {
   font-size: 12px;
   padding: 3px 9px;
   border-radius: 999px;
-  background: #f2f5fa;
-  color: #6b7280;
+  background: var(--color-surface-muted);
+  color: var(--color-text-subtle);
 }
 
 .status.ready {
-  background: #e6f7ee;
-  color: #1f9d63;
+  background: var(--color-success-soft);
+  color: var(--color-success);
 }
 
 .status.failed {
-  background: #fdecea;
-  color: #c0392b;
+  background: var(--color-danger-soft);
+  color: var(--color-danger-strong);
 }
 
 .ask-card {
@@ -776,7 +787,7 @@ onMounted(() => {
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 10px 12px;
-  background: #fafbfd;
+  background: var(--color-surface-subtle);
 }
 
 .filters summary {
@@ -808,7 +819,7 @@ onMounted(() => {
 }
 
 .filter-input:focus {
-  border-color: #c7d6f5;
+  border-color: var(--color-accent-border);
 }
 
 .qa-list {
@@ -820,9 +831,9 @@ onMounted(() => {
 
 .qa-item {
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   padding: 14px 16px;
-  background: #fdfdff;
+  background: var(--color-surface);
 }
 
 .qa-question {
@@ -851,7 +862,7 @@ onMounted(() => {
   color: var(--text-2);
   font-size: 12px;
   transform: rotate(0deg);
-  transition: transform 0.15s;
+  transition: transform var(--motion-state) var(--motion-ease-out);
 }
 
 .qa-caret.open {
@@ -880,7 +891,7 @@ onMounted(() => {
   height: 20px;
   border-radius: 6px;
   background: var(--brand);
-  color: #fff;
+  color: var(--color-on-accent);
   font-size: 11px;
   font-weight: 600;
 }
@@ -900,7 +911,7 @@ onMounted(() => {
 }
 
 .ask-input:focus {
-  border-color: #c7d6f5;
+  border-color: var(--color-accent-border);
 }
 
 .answer {
@@ -919,9 +930,9 @@ onMounted(() => {
   line-height: 1.7;
   font-size: 14px;
   color: var(--text);
-  background: #fafbfd;
+  background: var(--color-surface-subtle);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   padding: 14px 16px;
 }
 
@@ -967,7 +978,18 @@ onMounted(() => {
 
 @media (max-width: 820px) {
   .kb-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .card {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .filter-input,
+  .ask-input {
+    font-size: 16px;
   }
 }
 </style>

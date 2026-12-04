@@ -33,9 +33,9 @@ const icon = computed(() => (route.meta.icon as string) ?? 'document')
   width: 100%;
   max-width: 560px;
   padding: 40px;
-  background: #fff;
+  background: var(--color-surface);
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   text-align: center;
 }
 
@@ -67,8 +67,8 @@ const icon = computed(() => (route.meta.icon as string) ?? 'document')
   display: inline-block;
   padding: 6px 14px;
   border-radius: 999px;
-  background: #f4f6fa;
-  color: #6b7280;
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
   font-size: 12px;
 }
 </style>

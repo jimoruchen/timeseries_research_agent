@@ -76,7 +76,7 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   padding: 18px 12px 14px;
-  background: #fff;
+  background: var(--color-surface);
   border-right: 1px solid var(--line);
 }
 
@@ -115,15 +115,16 @@ onMounted(async () => {
   border: none;
   border-radius: 10px;
   background: none;
-  color: #5a616b;
-  font-size: 14px;
+  color: var(--color-text-subtle);
+  font-size: var(--fs-3);
   text-align: left;
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
+  transition: background var(--motion-click) var(--motion-ease-out),
+    color var(--motion-click) var(--motion-ease-out);
 }
 
 .nav-item:hover {
-  background: #f4f6fa;
+  background: var(--color-surface-muted);
 }
 
 .nav-item.active {
@@ -139,40 +140,97 @@ onMounted(async () => {
   gap: 8px;
   padding: 12px 8px 2px;
   border-top: 1px solid var(--line);
-  color: #5a616b;
-  font-size: 13px;
+  color: var(--color-text-subtle);
+  font-size: var(--fs-2);
 }
 
 .status-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #c7ccd4;
+  background: var(--color-border-strong);
 }
 
 .status-dot.ok {
-  background: #22b573;
+  background: var(--color-success);
 }
 
 .status-dot.off {
-  background: #e5533d;
+  background: var(--color-danger);
 }
 
 .status-dot.wait {
-  background: #e0b64a;
+  background: var(--color-warning);
 }
 
 .avatar {
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: #f2f5fa;
-  color: #6b7280;
+  background: var(--color-surface-muted);
+  color: var(--color-text-subtle);
   display: grid;
   place-items: center;
 }
 
 .user-name {
   font-weight: 500;
+}
+
+@media (max-width: 820px) {
+  .sidebar {
+    flex: 0 0 auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: auto;
+    padding: 8px 12px;
+    overflow: hidden;
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .brand {
+    flex: 0 0 auto;
+    padding: 0;
+    gap: 6px;
+  }
+
+  .brand-name {
+    display: none;
+  }
+
+  .nav {
+    flex: 1 1 auto;
+    flex-direction: row;
+    gap: 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .nav-item {
+    flex: 0 0 auto;
+    width: auto;
+    min-height: 36px;
+    padding: 6px 10px;
+    white-space: nowrap;
+  }
+
+  .sidebar-foot {
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 0;
+    gap: 6px;
+    border-top: none;
+  }
+
+  .user-name {
+    display: none;
+  }
 }
 </style>

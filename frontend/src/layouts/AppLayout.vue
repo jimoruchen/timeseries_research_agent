@@ -24,4 +24,10 @@ import Sidebar from '@/components/Sidebar.vue'
   min-width: 0;
   overflow-y: auto;
 }
+
+@media (max-width: 820px) {
+  .app-shell {
+    flex-direction: column;
+  }
+}
 </style>

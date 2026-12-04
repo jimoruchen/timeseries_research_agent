@@ -30,6 +30,13 @@ const ICONS: Record<string, IconSpec> = {
   code: { paths: ['M8.5 9.5 5 12l3.5 2.5', 'M15.5 9.5 19 12l-3.5 2.5', 'M13 6.5l-2 11'] },
   send: { paths: ['M12 19V5', 'M6 11l6-6 6 6'] },
   'arrow-right': { paths: ['M5 12h14', 'M13 6l6 6-6 6'] },
+  bulb: {
+    paths: [
+      'M9.5 18h5',
+      'M10.5 21h3',
+      'M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z',
+    ],
+  },
 }
 
 const spec = computed<IconSpec>(() => ICONS[props.name] ?? {})

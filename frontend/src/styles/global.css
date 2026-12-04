@@ -1,24 +1,20 @@
-:root {
-  --bg: #f7f8fa;
-  --panel: #ffffff;
-  --text: #1f2329;
-  --text-2: #8a9099;
-  --line: #eceef2;
-  --brand: #2f6fed;
-  --brand-soft: #eef3ff;
-  --navy: #1f2a44;
+/* Base styles. Design values come from tokens.css (imported first in main.ts). */
 
+:root {
   color-scheme: light;
-  font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: var(--font-ui);
   font-size: 14px;
-  line-height: 1.5;
-  color: var(--text);
-  background: var(--bg);
+  line-height: var(--lh-normal);
+  color: var(--color-text);
+  background: var(--color-bg);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
@@ -31,6 +27,7 @@ body,
 
 body {
   min-width: 320px;
+  background: var(--color-bg);
 }
 
 button {
@@ -42,16 +39,44 @@ a {
   text-decoration: none;
 }
 
+/* visible, keyboard-only focus ring (≥3:1 on both light surfaces) */
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+::selection {
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+}
+
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #d9dde4;
-  border-radius: 8px;
+  background: var(--color-border-strong);
+  border-radius: var(--radius-pill);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #c3c8d2;
+  background: var(--gray-400);
+}
+
+/* numbers that should not jitter as they update */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
 }
