@@ -42,8 +42,11 @@ onMounted(async () => {
 <template>
   <aside class="sidebar">
     <div class="brand">
-      <span class="brand-mark"><AppIcon name="wave" :size="22" /></span>
-      <span class="brand-name">TS-Researcher</span>
+      <span class="brand-mark"><AppIcon name="wave" :size="24" /></span>
+      <span class="brand-text">
+        <span class="brand-name">TS-Researcher</span>
+        <span class="brand-sub">科研辅助助手</span>
+      </span>
     </div>
 
     <nav class="nav">
@@ -61,21 +64,33 @@ onMounted(async () => {
     </nav>
 
     <div class="sidebar-foot">
-      <span class="status-dot" :class="statusClass" :title="statusTitle"></span>
-      <span class="avatar"><AppIcon name="user" :size="16" /></span>
-      <span class="user-name">用户</span>
+      <div class="side-tip">
+        <span class="side-tip-line">
+          <i class="status-dot" :class="statusClass" :title="statusTitle"></i>
+          研究，让科研更高效
+        </span>
+        <svg class="side-spark" viewBox="0 0 120 24" preserveAspectRatio="none" aria-hidden="true">
+          <polyline points="0,18 14,14 28,16 42,9 56,13 70,7 84,11 98,6 112,10 120,8" />
+        </svg>
+      </div>
+
+      <button class="user-row" type="button">
+        <span class="avatar">H</span>
+        <span class="user-name">用户</span>
+        <span class="user-caret">›</span>
+      </button>
     </div>
   </aside>
 </template>
 
 <style scoped>
 .sidebar {
-  width: 208px;
-  flex: 0 0 208px;
+  width: 216px;
+  flex: 0 0 216px;
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: 18px 12px 14px;
+  padding: 16px 12px 14px;
   background: var(--color-surface);
   border-right: 1px solid var(--line);
 }
@@ -83,8 +98,8 @@ onMounted(async () => {
 .brand {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 8px 20px;
+  gap: 9px;
+  padding: 4px 8px 18px;
   color: var(--text);
 }
 
@@ -94,10 +109,21 @@ onMounted(async () => {
   color: var(--brand);
 }
 
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
 .brand-name {
   font-size: 15px;
   font-weight: 700;
   letter-spacing: 0.2px;
+}
+
+.brand-sub {
+  font-size: 11px;
+  color: var(--text-2);
 }
 
 .nav {
@@ -136,12 +162,24 @@ onMounted(async () => {
 .sidebar-foot {
   margin-top: auto;
   display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+}
+
+.side-tip {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--brand-soft);
+}
+
+.side-tip-line {
+  display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 8px 2px;
-  border-top: 1px solid var(--line);
-  color: var(--color-text-subtle);
+  gap: 6px;
   font-size: var(--fs-2);
+  font-weight: 500;
+  color: var(--color-text);
 }
 
 .status-dot {
@@ -149,6 +187,7 @@ onMounted(async () => {
   height: 7px;
   border-radius: 50%;
   background: var(--color-border-strong);
+  flex: 0 0 auto;
 }
 
 .status-dot.ok {
@@ -163,18 +202,57 @@ onMounted(async () => {
   background: var(--color-warning);
 }
 
-.avatar {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
+.side-spark {
+  width: 100%;
+  height: 24px;
+  margin-top: 8px;
+  fill: none;
+  stroke: var(--brand);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.7;
+}
+
+.user-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  font-size: var(--fs-2);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.user-row:hover {
   background: var(--color-surface-muted);
-  color: var(--color-text-subtle);
+}
+
+.avatar {
   display: grid;
   place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--brand);
+  color: #fff;
+  font-size: var(--fs-2);
+  font-weight: 700;
 }
 
 .user-name {
-  font-weight: 500;
+  flex: 1;
+  text-align: left;
+  color: var(--color-text-subtle);
+}
+
+.user-caret {
+  color: var(--text-2);
 }
 
 @media (max-width: 820px) {
@@ -197,7 +275,7 @@ onMounted(async () => {
     gap: 6px;
   }
 
-  .brand-name {
+  .brand-text {
     display: none;
   }
 
@@ -225,11 +303,15 @@ onMounted(async () => {
     flex: 0 0 auto;
     margin: 0;
     padding: 0;
-    gap: 6px;
-    border-top: none;
+    gap: 0;
   }
 
-  .user-name {
+  .side-tip {
+    display: none;
+  }
+
+  .user-name,
+  .user-caret {
     display: none;
   }
 }

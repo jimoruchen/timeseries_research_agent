@@ -37,6 +37,12 @@ const ICONS: Record<string, IconSpec> = {
       'M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z',
     ],
   },
+  search: { paths: ['M21 21l-4.3-4.3'], circles: [[11, 11, 7]] },
+  download: { paths: ['M12 4v10', 'M7 9l5 5 5-5', 'M5 20h14'] },
+  check: { paths: ['M20 6L9 17l-5-5'] },
+  presentation: { paths: ['M3 4h18v12H3z', 'M8 8l3 3 5-5', 'M12 16v4', 'M8 20h8'] },
+  image: { paths: ['M4 5h16v14H4z', 'M4 15l4-4 3 3 4-4 5 5'], circles: [[15, 8, 1]] },
+  table: { paths: ['M4 5h16v14H4z', 'M4 10h16', 'M4 15h16', 'M9 5v14', 'M15 5v14'] },
 }
 
 const spec = computed<IconSpec>(() => ICONS[props.name] ?? {})

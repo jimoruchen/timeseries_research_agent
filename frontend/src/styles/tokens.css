@@ -62,6 +62,8 @@
   --color-danger-strong: var(--red-600);
   --color-danger-soft: var(--red-50);
   --color-warning: var(--amber-500);
+  --color-warning-soft: #fbf3dc;
+  --color-warning-strong: #7a560c;
   --color-focus: var(--teal-500);
 
   /* legacy aliases (keep existing var names working) */

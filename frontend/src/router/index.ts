@@ -3,6 +3,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import ChatView from '@/views/ChatView.vue'
 import KnowledgeView from '@/views/KnowledgeView.vue'
 import ModulePlaceholder from '@/views/ModulePlaceholder.vue'
+import WorkbenchView from '@/views/WorkbenchView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -11,8 +12,8 @@ const router = createRouter({
     {
       path: '/workbench',
       name: 'workbench',
-      component: ModulePlaceholder,
-      meta: { nav: 'workbench', title: '工作台', desc: '聚合科研任务与运行状态的工作台。', icon: 'workbench' },
+      component: WorkbenchView,
+      meta: { nav: 'workbench', title: '工作台' },
     },
     {
       path: '/knowledge',
