@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 import { listPapers, streamChat, type ChatMessage, type PaperItem } from '@/api/client'
 import AppIcon from '@/components/AppIcon.vue'
+import HomeView from '@/views/HomeView.vue'
+import { deriveTitle, getSession, newSession, upsertSession, type ChatSession } from '@/utils/chatStore'
+import { renderMarkdown } from '@/utils/markdown'
 
 const router = useRouter()
+const route = useRoute()
 
 const question = ref('')
 const messages = ref<ChatMessage[]>([])
@@ -15,7 +19,48 @@ const errorMsg = ref('')
 const endRef = ref<HTMLElement | null>(null)
 let controller: AbortController | null = null
 
+const currentId = ref<string | null>(null)
+
+function applySession(session: ChatSession | null) {
+  if (session) {
+    messages.value = session.messages.slice()
+    sessionId.value = session.sessionId
+    currentId.value = session.id
+  } else {
+    messages.value = []
+    sessionId.value = null
+    currentId.value = null
+  }
+  nextTick(() => void scrollToBottom())
+}
+
+function loadFromRoute() {
+  const sid = route.query.session
+  const session = typeof sid === 'string' ? getSession(sid) : undefined
+  applySession(session ?? null)
+}
+
+function persistCurrent() {
+  if (!messages.value.length) return
+  const existing = currentId.value ? getSession(currentId.value) : undefined
+  const session: ChatSession = existing ?? newSession()
+  session.messages = messages.value.slice(-100)
+  session.sessionId = sessionId.value
+  if (!session.title || session.title === '新对话') session.title = deriveTitle(messages.value)
+  session.updatedAt = Date.now()
+  upsertSession(session)
+  currentId.value = session.id
+  if (route.query.session !== session.id) {
+    router.replace({ path: '/chat', query: { session: session.id } })
+  }
+}
+
 const isChat = computed(() => messages.value.length > 0)
+
+// On the 会话 route with no active session, show the conversation history list.
+const showHistory = computed(
+  () => route.path === '/chat' && route.query.new !== '1' && !route.query.session && !isChat.value,
+)
 
 const chips = [
   { label: '搜索相关论文', icon: 'document', prompt: '帮我检索时间序列预测领域与「」相关的重要论文。' },
@@ -103,6 +148,7 @@ function recentQuestions(): TimedActivity[] {
 }
 
 onMounted(async () => {
+  loadFromRoute()
   let items: TimedActivity[] = []
   try {
     const res = await listPapers()
@@ -118,6 +164,26 @@ onMounted(async () => {
     .map(({ title, time }) => ({ title, time }))
 })
 
+watch(
+  () => route.query.session,
+  (sid) => {
+    if (sending.value) return
+    if (typeof sid === 'string' && sid === currentId.value) return
+    loadFromRoute()
+  },
+)
+
+watch(
+  () => route.path,
+  (path) => {
+    if (path === '/' && messages.value.length && !sending.value) {
+      messages.value = []
+      sessionId.value = null
+      currentId.value = null
+    }
+  },
+)
+
 function go(to: string) {
   if (to) router.push(to)
 }
@@ -132,9 +198,11 @@ function reset() {
   controller = null
   messages.value = []
   sessionId.value = null
+  currentId.value = null
   question.value = ''
   sending.value = false
   errorMsg.value = ''
+  if (route.query.session) router.replace({ path: '/chat' })
 }
 
 function useChip(prompt: string) {
@@ -148,6 +216,7 @@ async function onSend() {
   errorMsg.value = ''
   messages.value.push({ role: 'user', content: text })
   question.value = ''
+  persistCurrent()
 
   // History to send excludes the empty assistant placeholder below.
   const history = messages.value.map((m) => ({ role: m.role, content: m.content }))
@@ -188,20 +257,32 @@ async function onSend() {
   } finally {
     sending.value = false
     controller = null
+    persistCurrent()
     await scrollToBottom()
   }
 }
 </script>
 
 <template>
-  <div class="chat-page">
-    <div class="chat-inner" :class="{ 'is-chat': isChat }">
-      <template v-if="!isChat">
+  <HomeView v-if="showHistory" />
+  <div v-else class="chat-page" :class="{ 'page-chat': isChat || route.path === '/chat' }">
+    <div
+      class="chat-inner"
+      :class="{
+        'is-chat': isChat,
+        compose: !isChat && route.path === '/chat',
+        landing: !isChat && route.path === '/',
+      }"
+    >
+      <template v-if="!isChat && route.path === '/'">
         <header class="hero">
           <div class="hero-text">
             <span class="hero-eyebrow">时间序列 · 科研工作台</span>
             <h1 class="hero-title">研究时间序列，<br />从检索走到复现</h1>
             <p class="hero-sub">检索论文、剖析数据、复现实验 — 每条结论都附来源。</p>
+            <button class="hero-history" type="button" @click="go('/chat')">
+              <AppIcon name="document" :size="15" /> 查看历史对话
+            </button>
           </div>
           <svg class="hero-signal" viewBox="0 0 220 72" preserveAspectRatio="none" aria-hidden="true">
             <polyline
@@ -212,7 +293,7 @@ async function onSend() {
         </header>
       </template>
 
-      <div v-else class="chat-header">
+      <div v-if="isChat || route.path === '/chat'" class="chat-header">
         <span class="chat-title">科研对话</span>
         <button class="link" type="button" @click="reset">
           <AppIcon name="chat" :size="14" /> 新建对话
@@ -222,8 +303,9 @@ async function onSend() {
       <div v-if="isChat" class="conversation">
         <div v-for="(m, i) in messages" :key="i" class="msg" :class="m.role">
           <div class="bubble" :class="m.role">
-            <span v-if="m.content" class="bubble-text">{{ m.content }}</span>
-            <span v-else class="typing"><i></i><i></i><i></i></span>
+            <span v-if="!m.content" class="typing"><i></i><i></i><i></i></span>
+            <div v-else-if="m.role === 'assistant'" class="md" v-html="renderMarkdown(m.content)"></div>
+            <span v-else class="bubble-text">{{ m.content }}</span>
           </div>
         </div>
         <div ref="endRef"></div>
@@ -254,7 +336,7 @@ async function onSend() {
 
       <div v-if="errorMsg" class="error">{{ errorMsg }}</div>
 
-      <template v-if="!isChat">
+      <template v-if="!isChat && route.path === '/'">
         <div class="chips">
           <button v-for="chip in chips" :key="chip.label" class="chip" type="button" @click="useChip(chip.prompt)">
             <AppIcon :name="chip.icon" :size="16" />
@@ -305,7 +387,7 @@ async function onSend() {
         </section>
       </template>
 
-      <aside v-if="!isChat" class="home-rail">
+      <aside v-if="!isChat && route.path === '/'" class="home-rail">
         <section class="rail-section">
           <h3 class="rail-title"><span class="rail-bar"></span>科研工作提示</h3>
           <div class="tip-card">
@@ -359,6 +441,12 @@ async function onSend() {
   padding: 48px 24px 64px;
 }
 
+.chat-page.page-chat {
+  height: 100%;
+  padding: 20px 24px;
+  box-sizing: border-box;
+}
+
 .chat-inner {
   display: flex;
   flex-direction: column;
@@ -368,11 +456,21 @@ async function onSend() {
 }
 
 .chat-inner.is-chat {
-  max-width: 820px;
+  max-width: 860px;
+  height: 100%;
 }
 
-/* ready state: main column + right rail */
-.chat-inner:not(.is-chat) {
+.chat-inner.compose {
+  max-width: 860px;
+  height: 100%;
+}
+
+.chat-inner.compose .ask-box {
+  margin-top: auto;
+}
+
+/* landing: main column + right rail */
+.chat-inner.landing {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
   column-gap: 32px;
@@ -380,7 +478,7 @@ async function onSend() {
   max-width: 1160px;
 }
 
-.chat-inner:not(.is-chat) > *:not(.home-rail) {
+.chat-inner.landing > *:not(.home-rail) {
   grid-column: 1;
 }
 
@@ -414,6 +512,28 @@ async function onSend() {
   margin: 0;
   font-size: var(--fs-3);
   color: var(--text-2);
+}
+
+.hero-history {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 16px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--color-surface);
+  color: var(--text);
+  font-size: var(--fs-2);
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color var(--motion-click) var(--motion-ease-out),
+    background var(--motion-click) var(--motion-ease-out);
+}
+
+.hero-history:hover {
+  border-color: var(--color-accent-border);
+  background: var(--color-surface-subtle);
 }
 
 .hero-signal {
@@ -601,6 +721,17 @@ async function onSend() {
   padding: 4px 2px 16px;
 }
 
+.chat-inner.is-chat .conversation {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+}
+
+.chat-inner.is-chat .ask-box {
+  flex: 0 0 auto;
+  margin-top: 10px;
+}
+
 .msg {
   display: flex;
   width: 100%;
@@ -639,6 +770,107 @@ async function onSend() {
 
 .bubble-text {
   white-space: pre-wrap;
+}
+
+/* rendered markdown + math inside assistant bubbles */
+.bubble .md {
+  white-space: normal;
+}
+
+.md > :first-child {
+  margin-top: 0;
+}
+
+.md > :last-child {
+  margin-bottom: 0;
+}
+
+.md p {
+  margin: 0 0 8px;
+}
+
+.md ul,
+.md ol {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+
+.md li {
+  margin: 2px 0;
+}
+
+.md h1,
+.md h2,
+.md h3,
+.md h4 {
+  margin: 12px 0 6px;
+  line-height: 1.3;
+}
+
+.md h1 {
+  font-size: 1.3em;
+}
+
+.md h2 {
+  font-size: 1.2em;
+}
+
+.md h3 {
+  font-size: 1.1em;
+}
+
+.md code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--color-surface-muted);
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+.md pre {
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--color-surface-muted);
+  overflow-x: auto;
+}
+
+.md pre code {
+  padding: 0;
+  background: none;
+}
+
+.md blockquote {
+  margin: 0 0 8px;
+  padding-left: 12px;
+  border-left: 3px solid var(--line);
+  color: var(--text-2);
+}
+
+.md a {
+  color: var(--brand);
+  text-decoration: underline;
+}
+
+.md table {
+  margin: 0 0 8px;
+  border-collapse: collapse;
+}
+
+.md th,
+.md td {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+}
+
+.md .katex {
+  font-size: 1.05em;
+}
+
+.md .katex-display {
+  padding: 2px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .typing {
@@ -923,7 +1155,7 @@ async function onSend() {
 }
 
 @media (max-width: 1024px) {
-  .chat-inner:not(.is-chat) {
+  .chat-inner.landing {
     grid-template-columns: 1fr;
     max-width: 920px;
   }

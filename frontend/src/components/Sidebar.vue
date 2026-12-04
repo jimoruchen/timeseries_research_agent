@@ -9,9 +9,11 @@ const route = useRoute()
 const router = useRouter()
 
 const navItems = [
-  { key: 'chat', label: '对话', icon: 'chat', to: '/' },
+  { key: 'home', label: '首页', icon: 'home', to: '/' },
+  { key: 'chat', label: '会话', icon: 'chat', to: '/chat' },
   { key: 'workbench', label: '工作台', icon: 'workbench', to: '/workbench' },
   { key: 'knowledge', label: '知识库', icon: 'book', to: '/knowledge' },
+  { key: 'data', label: '数据分析', icon: 'chart', to: '/data' },
   { key: 'experiments', label: '实验记录', icon: 'flask', to: '/experiments' },
   { key: 'experiences', label: '经验中心', icon: 'star', to: '/experiences' },
   { key: 'settings', label: '设置', icon: 'settings', to: '/settings' },

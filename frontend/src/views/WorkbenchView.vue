@@ -1,7 +1,11 @@
 <script setup lang="ts">
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
+import { listPapers, type PaperItem } from '@/api/client'
+import { listDatasets, type DatasetItem } from '@/api/datasets'
 import AppIcon from '@/components/AppIcon.vue'
+import { loadSessions } from '@/utils/chatStore'
 
 const router = useRouter()
 
@@ -22,23 +26,147 @@ interface TaskRow {
   name: string
   type: string
   typeClass: string
-  status: '进行中' | '已完成'
+  status: '进行中' | '已完成' | '失败'
   time: string
   icon: string
+  to: string
+  ts: number
 }
 
-const tasks: TaskRow[] = [
-  { name: 'PEMS04 数据集分析与可视化', type: '数据分析', typeClass: 't-data', status: '进行中', time: '今天 14:32', icon: 'chart' },
-  { name: '基于 ODGNet 的实验复现', type: '代码复现', typeClass: 't-code', status: '已完成', time: '昨天 17:20', icon: 'code' },
-  { name: '时序预测研究综述与开题报告', type: '文献辅助', typeClass: 't-lit', status: '已完成', time: '前天 21:15', icon: 'document' },
-]
+const tasks = ref<TaskRow[]>([])
 
-const files = [
-  { ext: 'PDF', kind: 'pdf', name: 'ODGNet.pdf', meta: '2 小时前 · 1.2 MB' },
-  { ext: 'CSV', kind: 'csv', name: 'PEMS04.csv', meta: '昨天 · 5.8 MB' },
-  { ext: 'PPT', kind: 'ppt', name: '时序预测研究进展.pptx', meta: '3 天前 · 3.1 MB' },
-  { ext: 'MD', kind: 'md', name: '实验报告.md', meta: '4 天前 · 62 KB' },
-]
+function relTime(value: string | number | null | undefined): string {
+  if (value === null || value === undefined) return ''
+  const t = typeof value === 'number' ? value : new Date(value).getTime()
+  if (Number.isNaN(t)) return ''
+  const min = Math.floor((Date.now() - t) / 60000)
+  if (min < 1) return '刚刚'
+  if (min < 60) return `${min} 分钟前`
+  const hr = Math.floor(min / 60)
+  if (hr < 24) return `${hr} 小时前`
+  return `${Math.floor(hr / 24)} 天前`
+}
+
+function taskStatus(status: string): '已完成' | '进行中' | '失败' {
+  if (status === 'ready') return '已完成'
+  if (status === 'failed') return '失败'
+  return '进行中'
+}
+
+onMounted(async () => {
+  const items: TaskRow[] = []
+  const fileItems: FileRow[] = []
+
+  let dsList: DatasetItem[] = []
+  try {
+    dsList = await listDatasets()
+  } catch {
+    dsList = []
+  }
+  for (const d of dsList) {
+    const ts = d.created_at ? new Date(d.created_at).getTime() : 0
+    items.push({
+      name: `数据集分析：${d.name}`,
+      type: '数据分析',
+      typeClass: 't-data',
+      status: taskStatus(d.status),
+      time: relTime(d.created_at),
+      icon: 'chart',
+      to: '/data',
+      ts,
+    })
+    fileItems.push({
+      ext: shortExt(d.format),
+      kind: badgeKind(d.format),
+      name: d.filename || d.name,
+      meta: `${relTime(d.created_at)} · ${fmtSize(d.size_bytes)}`,
+      ts,
+    })
+  }
+
+  let papers: PaperItem[] = []
+  try {
+    papers = (await listPapers()).data.items
+  } catch {
+    papers = []
+  }
+  for (const p of papers.slice(0, 5)) {
+    const ts = p.created_at ? new Date(p.created_at).getTime() : 0
+    items.push({
+      name: `论文入库：${p.model_name || p.title || '未命名论文'}`,
+      type: '知识库',
+      typeClass: 't-lit',
+      status: taskStatus(p.status),
+      time: relTime(p.created_at),
+      icon: 'document',
+      to: '/knowledge',
+      ts,
+    })
+    fileItems.push({
+      ext: 'PDF',
+      kind: 'pdf',
+      name: p.title || p.model_name || '未命名论文',
+      meta: `${relTime(p.created_at)} · 论文`,
+      ts,
+    })
+  }
+
+  for (const s of loadSessions().slice(0, 5)) {
+    items.push({
+      name: s.title,
+      type: '会话',
+      typeClass: 't-code',
+      status: '已完成',
+      time: relTime(s.updatedAt),
+      icon: 'chat',
+      to: `/chat?session=${s.id}`,
+      ts: s.updatedAt,
+    })
+  }
+
+  tasks.value = items
+    .filter((x) => x.ts > 0)
+    .sort((a, b) => b.ts - a.ts)
+    .slice(0, 5)
+  files.value = fileItems
+    .filter((x) => x.ts > 0)
+    .sort((a, b) => b.ts - a.ts)
+    .slice(0, 5)
+})
+
+interface FileRow {
+  ext: string
+  kind: string
+  name: string
+  meta: string
+  ts: number
+}
+
+const files = ref<FileRow[]>([])
+
+function fmtSize(bytes: number): string {
+  if (!bytes) return '—'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+
+function shortExt(format: string): string {
+  const map: Record<string, string> = {
+    csv: 'CSV',
+    xlsx: 'XLS',
+    xls: 'XLS',
+    parquet: 'PQ',
+    npz: 'NPZ',
+  }
+  return map[format] ?? format.slice(0, 3).toUpperCase()
+}
+
+function badgeKind(format: string): string {
+  if (format === 'csv') return 'csv'
+  if (format === 'xlsx' || format === 'xls') return 'ppt'
+  return 'md'
+}
 
 const tools = [
   { icon: 'download', label: '数据集下载' },
@@ -110,18 +238,22 @@ const tips = ['总结研究方法', '对比不同模型', '生成实验方案']
               <span>更新时间</span>
               <span>操作</span>
             </div>
-            <div v-for="t in tasks" :key="t.name" class="tt-row">
+            <div v-if="tasks.length === 0" class="tt-row tt-empty">暂无最近任务</div>
+            <div v-for="t in tasks" :key="t.to + t.name" class="tt-row">
               <span class="tt-name">
                 <span class="tt-file"><AppIcon :name="t.icon" :size="15" /></span>
                 {{ t.name }}
               </span>
               <span><span class="type-tag" :class="t.typeClass">{{ t.type }}</span></span>
-              <span class="tt-status" :class="t.status === '进行中' ? 'doing' : 'done'">
+              <span
+                class="tt-status"
+                :class="t.status === '进行中' ? 'doing' : t.status === '失败' ? 'failed' : 'done'"
+              >
                 <i class="sdot"></i>{{ t.status }}
               </span>
               <span class="tt-time">{{ t.time }}</span>
               <span class="tt-op">
-                <button class="op" type="button">查看</button>
+                <button class="op" type="button" @click="go(t.to)">查看</button>
                 <button class="op-more" type="button" aria-label="更多">⋯</button>
               </span>
             </div>
@@ -137,7 +269,8 @@ const tips = ['总结研究方法', '对比不同模型', '生成实验方案']
             <button class="link" type="button">查看更多 <AppIcon name="arrow-right" :size="12" /></button>
           </div>
           <ul class="files">
-            <li v-for="f in files" :key="f.name" class="file-row">
+            <li v-if="files.length === 0" class="file-empty">暂无文件</li>
+            <li v-for="f in files" :key="f.name + f.ts" class="file-row">
               <span class="file-badge" :class="f.kind">{{ f.ext }}</span>
               <span class="file-body">
                 <span class="file-name">{{ f.name }}</span>
@@ -495,6 +628,19 @@ const tips = ['总结研究方法', '对比不同模型', '生成实验方案']
   background: var(--color-warning);
 }
 
+.tt-status.failed {
+  color: var(--color-danger-strong);
+}
+
+.tt-status.failed .sdot {
+  background: var(--color-danger);
+}
+
+.tt-empty {
+  justify-content: center;
+  color: var(--text-2);
+}
+
 .tt-time {
   color: var(--color-text-subtle);
   white-space: nowrap;
@@ -572,6 +718,12 @@ const tips = ['总结研究方法', '对比不同模型', '生成实验方案']
   align-items: center;
   gap: 10px;
   padding: 8px 0;
+}
+
+.file-empty {
+  padding: 8px 0;
+  font-size: var(--fs-2);
+  color: var(--text-2);
 }
 
 .file-badge {

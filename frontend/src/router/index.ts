@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 import ChatView from '@/views/ChatView.vue'
+import DataView from '@/views/DataView.vue'
 import KnowledgeView from '@/views/KnowledgeView.vue'
 import ModulePlaceholder from '@/views/ModulePlaceholder.vue'
 import WorkbenchView from '@/views/WorkbenchView.vue'
@@ -8,7 +9,8 @@ import WorkbenchView from '@/views/WorkbenchView.vue'
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', name: 'chat', component: ChatView, meta: { nav: 'chat', title: '对话' } },
+    { path: '/', name: 'home', component: ChatView, meta: { nav: 'home', title: '首页' } },
+    { path: '/chat', name: 'chat', component: ChatView, meta: { nav: 'chat', title: '会话' } },
     {
       path: '/workbench',
       name: 'workbench',
@@ -24,8 +26,8 @@ const router = createRouter({
     {
       path: '/data',
       name: 'data',
-      component: ModulePlaceholder,
-      meta: { nav: '', title: '数据分析', desc: '数据集接入、质量分析与自适应预处理建议。', icon: 'chart' },
+      component: DataView,
+      meta: { nav: 'data', title: '数据分析' },
     },
     {
       path: '/literature',

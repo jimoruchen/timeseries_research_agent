@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, Integer, String, Text, func
+from sqlalchemy import JSON, BigInteger, DateTime, Float, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.engine import Base
@@ -79,5 +79,52 @@ class PaperInsights(Base):
     experimental_setup: Mapped[str] = mapped_column(Text, default="")
     venue: Mapped[str] = mapped_column(String(255), default="")
     status: Mapped[str] = mapped_column(String(32), default="pending")
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class Dataset(Base):
+    __tablename__ = "datasets"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(255), default="")
+    filename: Mapped[str] = mapped_column(String(512), default="")
+    format: Mapped[str] = mapped_column(String(16), default="csv")
+    path: Mapped[str] = mapped_column(String(1024), default="")
+    size_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    time_col: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    target_cols: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    schema_json: Mapped[dict | None] = mapped_column("schema", JSON, nullable=True)
+    status: Mapped[str] = mapped_column(String(32), default="pending")
+    error: Mapped[str] = mapped_column(Text, default="")
+    meta: Mapped[dict | None] = mapped_column("metadata", JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class DatasetAnalysis(Base):
+    __tablename__ = "dataset_analyses"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    dataset_id: Mapped[str] = mapped_column(String(64), index=True)
+    kind: Mapped[str] = mapped_column(String(32), default="")
+    status: Mapped[str] = mapped_column(String(32), default="succeeded")
+    result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class PreprocessRun(Base):
+    __tablename__ = "dataset_preprocess_runs"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    dataset_id: Mapped[str] = mapped_column(String(64), index=True)
+    steps: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    applied: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    train_ratio: Mapped[float] = mapped_column(Float, default=0.8)
+    output_path: Mapped[str] = mapped_column(String(1024), default="")
+    before_stats: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    after_stats: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    status: Mapped[str] = mapped_column(String(32), default="succeeded")
     error: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

@@ -43,6 +43,7 @@ const ICONS: Record<string, IconSpec> = {
   presentation: { paths: ['M3 4h18v12H3z', 'M8 8l3 3 5-5', 'M12 16v4', 'M8 20h8'] },
   image: { paths: ['M4 5h16v14H4z', 'M4 15l4-4 3 3 4-4 5 5'], circles: [[15, 8, 1]] },
   table: { paths: ['M4 5h16v14H4z', 'M4 10h16', 'M4 15h16', 'M9 5v14', 'M15 5v14'] },
+  home: { paths: ['M4 11l8-7 8 7', 'M6 10v9h12v-9', 'M10 19v-5h4v5'] },
 }
 
 const spec = computed<IconSpec>(() => ICONS[props.name] ?? {})

@@ -44,6 +44,12 @@ class Settings(BaseSettings):
     rerank_base_url: str = ""
     rerank_model: str = "BAAI/bge-reranker-v2-m3"
 
+    # Dataset analysis (module 2).
+    dataset_dir: str = "/app/uploads/datasets"
+    max_dataset_mb: int = 200
+    allowed_dataset_formats: str = "csv,xlsx,parquet,npz"
+    analysis_max_rows: int = 200000
+
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     @property
