@@ -2,7 +2,7 @@
 
 面向时间序列预测科研工作的智能辅助 Agent 系统，覆盖科研知识检索、数据分析、文献调研、实验复现、结果分析与经验沉淀。系统以云端大模型为核心推理引擎，强调 **真实工具执行**：指标、统计与训练结果必须来自真实程序执行，不由大模型编造。
 
-> 本仓库当前处于 **基座 + 界面 + 对话** 阶段：可运行、可对话、可 Docker 一键部署；六大科研功能模块为占位，逐步实现中。
+> 本仓库当前处于 **基座 + 界面 + 对话 + 论文知识库(MVP)** 阶段：可运行、可对话、可上传论文并基于检索带来源问答，Docker 一键部署；其余科研模块逐步实现中。
 
 ---
 
@@ -18,7 +18,8 @@
   - 系统接口：`/api/health`、`/api/modules`
   - 对话接口：`POST /api/chat`（支持流式与非流式）
   - LLM 客户端：对接 **Anthropic Messages 协议**（OpenCode Go 通道，模型 `deepseek-v4.1-flash`），配置通过环境变量注入
-  - 各科研模块 API 占位（返回空列表）
+  - **模块1 论文知识库（MVP）**：PDF 上传 → PyMuPDF 解析 → 切分 → 本地 BGE-M3 向量化 → Milvus 入库；`/api/rag/search`、`/api/rag/query` 混合检索（向量+BM25+RRF）并返回带来源回答
+  - 其余科研模块 API 占位（返回空列表）
 - **Docker 部署**
   - `frontend`(Nginx) + `backend`(Uvicorn) + `MySQL` + `Milvus`(含 etcd、MinIO)
   - 健康检查、启动顺序、数据卷持久化
@@ -28,14 +29,14 @@
 ### 规划中（占位）
 | 模块 | 状态 |
 | --- | --- |
-| RAG 时序知识库（论文解析/向量化/检索） | 占位 |
+| RAG 时序知识库（论文解析/向量化/检索） | **已实现（MVP）** |
 | MCP 数据分析（缺失/异常/周期/平稳/预处理） | 占位 |
 | 文献综述与开题报告辅助 | 占位 |
 | Reporter 实验分析与报告生成 | 占位 |
 | 科研经验学习与沉淀 | 占位 |
 | 环境感知与交互式代码复现 | 占位 |
 
-尚未实现：MySQL 表结构与 Milvus 集合、文件上传、LangGraph 多智能体编排、真实数据处理与实验计算。
+尚未实现：代码知识库、跨论文知识图谱、LangGraph 多智能体编排、其余五大模块的真实数据处理与实验计算。
 
 ---
 
@@ -46,8 +47,9 @@
 | 前端 | Vue 3、TypeScript、Vite、Vue Router（自绘 SVG 图标 + 原生 CSS） |
 | 后端 | Python 3.11、FastAPI、Uvicorn、httpx、pydantic-settings |
 | LLM | 云端 API（Anthropic Messages 协议；模型 `deepseek-v4.1-flash`） |
-| 关系型数据库 | MySQL 8.0（已接入容器，业务表待建设） |
-| 向量数据库 | Milvus 2.4（已接入容器，集合待建设） |
+| 关系型数据库 | MySQL 8.0（论文/片段/任务表已建） |
+| 向量数据库 | Milvus 2.4（`papers` 集合，BGE-M3 1024 维） |
+| 嵌入模型 | BGE-M3（本地 TEI 服务，CPU） |
 | 部署 | Docker、Docker Compose、Nginx |
 
 ---
@@ -91,6 +93,16 @@ cp backend/.env.example backend/.env
 # 编辑 backend/.env，填入你的 LLM_API_KEY 等
 ```
 `backend/.env` 已在 `.gitignore` 中，不会被提交，也不会打进镜像（经 `env_file` 在运行时注入）。
+
+### 准备嵌入模型（首次一次）
+知识库使用本地 **BGE-M3** 生成向量（自建，不消耗外部额度）。模型约 2.2GB，**不随仓库分发**（`deploy/models/` 已在 `.gitignore`）。首次运行前下载到 `deploy/models/bge-m3`：
+
+```bash
+cd backend && uv pip install huggingface_hub && cd ..
+HF_ENDPOINT=https://hf-mirror.com backend/.venv/Scripts/python -c "from huggingface_hub import snapshot_download; snapshot_download('BAAI/bge-m3', local_dir=r'deploy/models/bge-m3')"
+```
+
+> 若本机无 `backend/.venv`，用任意 Python 环境安装 `huggingface_hub` 执行即可；`tei-embed` 会从 `./models/bge-m3` 直接加载。
 
 ### 2. 启动
 ```bash

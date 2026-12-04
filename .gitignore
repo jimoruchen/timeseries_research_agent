@@ -20,6 +20,10 @@ __pycache__/
 .claude/
 .idea/
 
+# Large local model artifacts (downloaded BGE-M3 etc.)
+deploy/models/
+deploy/test_paper.pdf
+
 # OS
 .DS_Store
 Thumbs.db

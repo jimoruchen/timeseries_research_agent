@@ -24,6 +24,26 @@ class Settings(BaseSettings):
     llm_timeout: float = 120.0
     llm_plugin_header: str = "opencode-console/0.1.16"
 
+    # Embedding — self-hosted BGE-M3 via TEI. Runs locally to avoid API billing.
+    embedding_base_url: str = "http://tei-embed:80"
+    embedding_model: str = "BAAI/bge-m3"
+    embedding_dim: int = 1024
+    embedding_batch_size: int = 4
+    embedding_timeout: float = 60.0
+    embedding_api_key: str = ""
+
+    # File storage & RAG parameters.
+    upload_dir: str = "/app/uploads"
+    max_upload_mb: int = 50
+    chunk_size: int = 1000
+    chunk_overlap: int = 150
+    rag_recall_k: int = 30
+    rag_rerank_top_n: int = 5
+    rag_rrf_k: int = 60
+    milvus_collection: str = "papers"
+    rerank_base_url: str = ""
+    rerank_model: str = "BAAI/bge-reranker-v2-m3"
+
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     @property

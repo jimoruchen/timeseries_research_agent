@@ -7,8 +7,10 @@ from app.api.routes import (
     experiences,
     experiments,
     health,
+    journals,
     modules,
     papers,
+    rag,
     repro,
 )
 
@@ -18,6 +20,8 @@ api_router.include_router(health.router)
 api_router.include_router(modules.router)
 api_router.include_router(chat.router)
 api_router.include_router(papers.router)
+api_router.include_router(journals.router)
+api_router.include_router(rag.router)
 api_router.include_router(datasets.router)
 api_router.include_router(repro.router)
 api_router.include_router(experiments.router)

@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 import ChatView from '@/views/ChatView.vue'
+import KnowledgeView from '@/views/KnowledgeView.vue'
 import ModulePlaceholder from '@/views/ModulePlaceholder.vue'
 
 const router = createRouter({
@@ -16,7 +17,7 @@ const router = createRouter({
     {
       path: '/knowledge',
       name: 'knowledge',
-      component: ModulePlaceholder,
+      component: KnowledgeView,
       meta: { nav: 'knowledge', title: '知识库', desc: '论文、代码与技术文档的知识检索。', icon: 'book' },
     },
     {

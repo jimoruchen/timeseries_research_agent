@@ -68,6 +68,28 @@ services:
       retries: 5
       start_period: 60s
 
+  tei-embed:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.6
+    container_name: tsr-tei-embed
+    restart: unless-stopped
+    command: ["--model-id", "/models/bge-m3", "--port", "80"]
+    volumes:
+      - ./models/bge-m3:/models/bge-m3:ro
+      - tei_models:/data
+    ports:
+      - "${TEI_EMBED_PORT:-8081}:80"
+
+  tei-rerank:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.6
+    container_name: tsr-tei-rerank
+    restart: unless-stopped
+    command: ["--model-id", "/models/bge-reranker-v2-m3", "--port", "80"]
+    volumes:
+      - ./models/bge-reranker-v2-m3:/models/bge-reranker-v2-m3:ro
+      - tei_models:/data
+    ports:
+      - "${TEI_RERANK_PORT:-8082}:80"
+
   backend:
     build:
       context: ../backend
@@ -81,12 +103,20 @@ services:
       MYSQL_DSN: mysql+pymysql://${MYSQL_USER:-tsr}:${MYSQL_PASSWORD:-tsrpass}@mysql:3306/${MYSQL_DATABASE:-ts_researcher}
       MILVUS_HOST: milvus
       MILVUS_PORT: "19530"
+      EMBEDDING_BASE_URL: "http://tei-embed:80"
+      RERANK_BASE_URL: "http://tei-rerank:80"
+    volumes:
+      - uploads_data:/app/uploads
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     depends_on:
       mysql:
         condition: service_healthy
       milvus:
+        condition: service_started
+      tei-embed:
+        condition: service_started
+      tei-rerank:
         condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health').status==200 else 1)\""]
@@ -116,3 +146,5 @@ volumes:
   etcd_data:
   minio_data:
   milvus_data:
+  tei_models:
+  uploads_data:
