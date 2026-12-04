@@ -186,6 +186,20 @@ export function journalImpact(name: string): Promise<ApiEnvelope<JournalImpact>>
   return apiGet<JournalImpact>(`/journals/impact?name=${encodeURIComponent(name)}`)
 }
 
+export interface ArxivIngestResult {
+  created: { arxiv_id: string; paper_id: string; title: string }[]
+  skipped: { arxiv_id?: string; reason?: string }[]
+}
+
+export function ingestArxiv(input: string, maxResults = 5): Promise<ApiEnvelope<ArxivIngestResult>> {
+  const text = input.trim()
+  const isId = /^\d{4}\.\d{4,5}(v\d+)?$/.test(text)
+  return apiPost<ArxivIngestResult>(
+    '/papers/arxiv',
+    isId ? { arxiv_id: text } : { query: text, max_results: maxResults },
+  )
+}
+
 export async function uploadPaper(file: File): Promise<ApiEnvelope<{ id: string; status: string }>> {
   const form = new FormData()
   form.append('file', file)

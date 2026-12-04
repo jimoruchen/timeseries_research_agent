@@ -82,6 +82,7 @@ async def ingest_paper(paper_id: str) -> None:
         paper.year = paper.year or parsed.year
         paper.venue = paper.venue or (meta["venues"][0] if meta["venues"] else "")
         paper.meta = {
+            **(paper.meta or {}),
             "models": meta["models"],
             "datasets": meta["datasets"],
             "venues": meta["venues"],

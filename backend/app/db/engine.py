@@ -26,6 +26,9 @@ def init_db() -> None:
 
     try:
         Base.metadata.create_all(bind=engine)
+        from app.db.migrations import ensure_paper_columns
+
+        ensure_paper_columns()
         logger.info("database tables ensured")
     except Exception as exc:  # pragma: no cover - startup resilience
         logger.warning("database init skipped: %s", exc)

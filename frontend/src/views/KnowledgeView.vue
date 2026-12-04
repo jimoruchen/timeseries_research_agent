@@ -4,6 +4,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import {
   deletePaper,
   getPaper,
+  ingestArxiv,
   journalImpact,
   listPapers,
   streamRagQuery,
@@ -29,6 +30,11 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const uploading = ref(false)
 const uploadMsg = ref('')
 const uploadError = ref(false)
+
+const arxivInput = ref('')
+const arxivLoading = ref(false)
+const arxivMsg = ref('')
+const arxivError = ref(false)
 
 interface QAItem {
   id: number
@@ -161,6 +167,28 @@ async function upload() {
     uploadMsg.value = err instanceof Error ? err.message : String(err)
   } finally {
     uploading.value = false
+  }
+}
+
+async function addArxiv() {
+  const text = arxivInput.value.trim()
+  if (!text || arxivLoading.value) return
+  arxivLoading.value = true
+  arxivMsg.value = ''
+  arxivError.value = false
+  try {
+    const res = await ingestArxiv(text, 5)
+    const created = res.data.created.length
+    const skipped = res.data.skipped.length
+    arxivMsg.value = `arXiv：新增 ${created} 篇，跳过 ${skipped} 篇，正在解析入库…`
+    arxivInput.value = ''
+    await refresh()
+    startPolling()
+  } catch (err) {
+    arxivError.value = true
+    arxivMsg.value = err instanceof Error ? err.message : String(err)
+  } finally {
+    arxivLoading.value = false
   }
 }
 
@@ -326,6 +354,20 @@ onMounted(() => {
           </button>
         </div>
         <p v-if="uploadMsg" class="msg" :class="{ err: uploadError }">{{ uploadMsg }}</p>
+
+        <div class="source-sep">或从 arXiv 添加</div>
+        <div class="row">
+          <input
+            v-model="arxivInput"
+            class="filter-input"
+            placeholder="arXiv ID 或关键词，如 2012.07436"
+            @keydown.enter="addArxiv"
+          />
+          <button class="btn" :disabled="!arxivInput.trim() || arxivLoading" @click="addArxiv">
+            {{ arxivLoading ? '抓取中…' : '添加' }}
+          </button>
+        </div>
+        <p v-if="arxivMsg" class="msg" :class="{ err: arxivError }">{{ arxivMsg }}</p>
       </section>
 
       <section class="card">
@@ -551,6 +593,12 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.source-sep {
+  margin: 14px 0 8px;
+  font-size: 12px;
+  color: var(--text-2);
 }
 
 .btn {
