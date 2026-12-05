@@ -25,11 +25,26 @@ def load_dataframe(path: str, fmt: str) -> tuple[pd.DataFrame, list[str]]:
     elif fmt == "npz":
         data = np.load(path, allow_pickle=False)
         key = "data" if "data" in data.files else data.files[0]
-        arr = data[key]
+        arr = np.asarray(data[key])
         if arr.ndim == 1:
             df = pd.DataFrame({key: arr})
-        else:
+        elif arr.ndim == 2:
             df = pd.DataFrame(arr, columns=[f"{key}_{i}" for i in range(arr.shape[1])])
+        else:
+            # 3D+ (time, nodes, features...): keep dimensional metadata, flatten
+            # only for numeric analysis (the UI reports time/nodes/features).
+            nodes = int(arr.shape[1]) if arr.ndim >= 2 else 1
+            features = int(np.prod(arr.shape[2:])) if arr.ndim >= 3 else 1
+            flat = arr.reshape(arr.shape[0], -1)
+            df = pd.DataFrame(flat, columns=[f"n{i//features}_f{i%features}" for i in range(flat.shape[1])])
+            df.attrs["source_ndim"] = int(arr.ndim)
+            df.attrs["array_shape"] = [int(x) for x in arr.shape]
+            df.attrs["n_nodes"] = nodes
+            df.attrs["n_features"] = features
+            warnings.append(
+                f"3D array {arr.shape} interpreted as time×nodes×features = "
+                f"{arr.shape[0]}×{nodes}×{features}"
+            )
     else:
         raise ValueError(f"unsupported format: {fmt}")
     if df.empty:
@@ -89,7 +104,7 @@ def detect_schema(
         except Exception:
             pass
 
-    return {
+    schema = {
         "columns": cols,
         "dtypes": {str(c): str(df[c].dtype) for c in df.columns},
         "shape": {"rows": int(df.shape[0]), "cols": int(df.shape[1])},
@@ -101,6 +116,18 @@ def detect_schema(
         "regular": regular,
         "missing_rate": float(df.isna().mean().mean()) if df.size else 0.0,
     }
+
+    ndim = int(df.attrs.get("source_ndim") or 0)
+    if ndim >= 3:
+        schema["ndim"] = ndim
+        schema["array_shape"] = df.attrs.get("array_shape")
+        schema["time_steps"] = int(df.shape[0])
+        schema["nodes"] = int(df.attrs.get("n_nodes") or schema["nodes"])
+        schema["features"] = int(df.attrs.get("n_features") or 1)
+        schema["target_cols"] = []
+        schema["layout"] = "time×nodes×features"
+
+    return schema
 
 
 def _numeric_frame(df: pd.DataFrame, schema: dict) -> pd.DataFrame:
@@ -158,9 +185,18 @@ def analyze_correlation(df: pd.DataFrame, schema: dict, method: str = "pearson")
     num = _numeric_frame(df, schema).dropna(axis=1, how="all")
     if num.shape[1] < 2:
         return {"method": method, "columns": [str(c) for c in num.columns], "matrix": []}
+    truncated = False
+    if num.shape[1] > 20:
+        num = num.iloc[:, :20]
+        truncated = True
     corr = num.corr(method=method).fillna(0.0)
     matrix = [[round(float(v), 3) for v in row] for row in corr.to_numpy()]
-    return {"method": method, "columns": [str(c) for c in corr.columns], "matrix": matrix}
+    return {
+        "method": method,
+        "columns": [str(c) for c in corr.columns],
+        "matrix": matrix,
+        "truncated": truncated,
+    }
 
 
 def analyze_trend(df: pd.DataFrame, schema: dict) -> dict:
@@ -316,6 +352,78 @@ def _summary(df: pd.DataFrame, cols: list[str]) -> dict:
     }
 
 
+def _advanced_impute(num: pd.DataFrame, targets: list[str], strategy: str, params: dict) -> list[dict]:
+    applied: list[dict] = []
+    miss_cols = [c for c in targets if num[c].isna().any()]
+    # By default process ALL missing columns. Pass max_columns>0 to cap for speed.
+    limit = params.get("max_columns")
+    if limit is None or int(limit) <= 0:
+        adv = miss_cols
+        rest = []
+    else:
+        lim = int(limit)
+        adv = miss_cols[:lim]
+        rest = miss_cols[lim:]
+    for c in rest:
+        num[c] = num[c].interpolate(method="linear", limit_direction="both")
+        applied.append({"method": "impute", "column": str(c), "strategy": "linear_fallback"})
+    if not adv:
+        return applied
+    try:
+        from sklearn.linear_model import LinearRegression
+        from sklearn.neighbors import KNeighborsRegressor
+    except Exception:
+        for c in adv:
+            num[c] = num[c].interpolate(method="linear", limit_direction="both")
+            applied.append({"method": "impute", "column": str(c), "strategy": "linear_fallback"})
+        return applied
+    if strategy == "xgboost":
+        try:
+            import xgboost  # noqa: F401
+        except Exception:
+            for c in adv:
+                num[c] = num[c].interpolate(method="linear", limit_direction="both")
+                applied.append({"method": "impute", "column": str(c), "strategy": "linear_fallback"})
+            return applied
+
+    for c in adv:
+        y = num[c]
+        pred_cols = [p for p in targets if p != c][:8]
+        if not pred_cols:
+            num[c] = y.interpolate(method="linear", limit_direction="both")
+            applied.append({"method": "impute", "column": str(c), "strategy": "linear_fallback"})
+            continue
+        X = num[pred_cols]
+        train_mask = y.notna() & X.notna().all(axis=1)
+        if int(train_mask.sum()) < 8:
+            num[c] = y.interpolate(method="linear", limit_direction="both")
+            applied.append({"method": "impute", "column": str(c), "strategy": "linear_fallback"})
+            continue
+        fill_mask = y.isna() & X.notna().all(axis=1)
+        try:
+            if strategy == "knn":
+                model = KNeighborsRegressor(n_neighbors=min(5, int(train_mask.sum())))
+            elif strategy == "linear_regression":
+                model = LinearRegression()
+            else:
+                from xgboost import XGBRegressor
+
+                model = XGBRegressor(
+                    n_estimators=80, max_depth=3, n_jobs=-1, verbosity=0, tree_method="hist"
+                )
+            model.fit(X.loc[train_mask].to_numpy(), y.loc[train_mask].to_numpy())
+            if bool(fill_mask.any()):
+                y = y.copy()
+                y.loc[fill_mask] = model.predict(X.loc[fill_mask].to_numpy())
+                num[c] = y
+            num[c] = num[c].interpolate(method="linear", limit_direction="both")
+            applied.append({"method": "impute", "column": str(c), "strategy": strategy})
+        except Exception:
+            num[c] = num[c].interpolate(method="linear", limit_direction="both")
+            applied.append({"method": "impute", "column": str(c), "strategy": "linear_fallback"})
+    return applied
+
+
 def preprocess(
     df: pd.DataFrame,
     schema: dict,
@@ -339,17 +447,31 @@ def preprocess(
         params = step.get("params") or {}
 
         if method == "impute":
-            strategy = params.get("strategy", "linear")
-            for c in targets:
-                if strategy == "ffill":
-                    num[c] = num[c].ffill().bfill()
-                elif strategy == "spline" and num[c].notna().sum() > 3:
-                    num[c] = num[c].interpolate(
-                        method="spline", order=min(3, int(params.get("order", 3))), limit_direction="both"
-                    )
-                else:
-                    num[c] = num[c].interpolate(method="linear", limit_direction="both")
-                applied.append({"method": "impute", "column": c, "strategy": strategy})
+            strategy = str(params.get("strategy", "linear"))
+            if strategy in ("knn", "linear_regression", "xgboost"):
+                applied.extend(_advanced_impute(num, targets, strategy, params))
+            else:
+                train = num.iloc[:split]
+                for c in targets:
+                    if strategy == "zero":
+                        num[c] = num[c].fillna(0.0)
+                    elif strategy == "ffill":
+                        num[c] = num[c].ffill().bfill()
+                    elif strategy == "bfill":
+                        num[c] = num[c].bfill().ffill()
+                    elif strategy == "mean":
+                        mu = train[c].mean()
+                        num[c] = num[c].fillna(0.0 if pd.isna(mu) else float(mu))
+                    elif strategy == "median":
+                        med = train[c].median()
+                        num[c] = num[c].fillna(0.0 if pd.isna(med) else float(med))
+                    elif strategy == "spline" and num[c].notna().sum() > 3:
+                        num[c] = num[c].interpolate(
+                            method="spline", order=min(3, int(params.get("order", 3))), limit_direction="both"
+                        )
+                    else:
+                        num[c] = num[c].interpolate(method="linear", limit_direction="both")
+                    applied.append({"method": "impute", "column": str(c), "strategy": strategy})
 
         elif method in ("clip_outliers", "clip"):
             k = float(params.get("k", 1.5))

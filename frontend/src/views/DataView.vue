@@ -12,6 +12,7 @@ import {
   type AnalysisPayload,
   type DatasetDetail,
   type DatasetItem,
+  type DatasetSchema,
   type PreprocessResult,
   type PreviewData,
 } from '@/api/datasets'
@@ -39,18 +40,48 @@ interface StepOption {
   params: Record<string, unknown>
 }
 const stepOptions: StepOption[] = [
-  { key: 'impute', label: '缺失值线性插值', method: 'impute', params: { strategy: 'linear' } },
   { key: 'clip', label: '异常值 IQR 裁剪', method: 'clip_outliers', params: { k: 1.5 } },
   { key: 'smooth', label: 'Savitzky–Golay 去噪', method: 'smooth', params: { window: 7 } },
   { key: 'normalize', label: 'Z-score 标准化', method: 'normalize', params: { strategy: 'zscore' } },
   { key: 'difference', label: '一阶差分', method: 'difference', params: { order: 1 } },
 ]
-const selectedSteps = ref<Set<string>>(new Set(['impute', 'clip', 'normalize']))
+const selectedSteps = ref<Set<string>>(new Set(['clip', 'normalize']))
+
+const imputeOptions = [
+  { value: 'linear', label: '线性插值' },
+  { value: 'zero', label: '0 填充' },
+  { value: 'ffill', label: '前向填充' },
+  { value: 'bfill', label: '后向填充' },
+  { value: 'mean', label: '均值填充' },
+  { value: 'median', label: '中位数填充' },
+  { value: 'knn', label: 'KNN' },
+  { value: 'linear_regression', label: '线性回归' },
+  { value: 'xgboost', label: 'XGBoost' },
+]
+const imputeMethod = ref('linear')
+const advancedImpute = computed(() =>
+  ['knn', 'linear_regression', 'xgboost'].includes(imputeMethod.value),
+)
 const trainRatio = ref(0.8)
 const preprocessing = ref(false)
 const preprocessResult = ref<PreprocessResult | null>(null)
 
 const detailSchema = computed(() => detail.value?.schema ?? null)
+
+const is3d = computed(() => {
+  const s = detailSchema.value
+  return !!s && Array.isArray(s.array_shape) && s.array_shape.length >= 3
+})
+
+function shapeLabel(schema: DatasetSchema | null | undefined): string {
+  if (!schema) return '—'
+  const arr = schema.array_shape
+  if (arr && arr.length >= 3) {
+    const feats = arr.slice(2).reduce((a, b) => a * b, 1)
+    return `${arr[0]}×${arr[1]}×${feats}`
+  }
+  return `${schema.shape?.rows ?? 0}×${schema.shape?.cols ?? 0}`
+}
 
 function toggleStep(key: string) {
   const next = new Set(selectedSteps.value)
@@ -105,7 +136,10 @@ async function upload() {
   isError.value = false
   try {
     const ds = await uploadDataset(file.value)
-    message.value = `已上传并识别：${ds.name}（${ds.schema.shape.rows} 行 × ${ds.schema.shape.cols} 列）`
+    const label = ds.schema ? shapeLabel(ds.schema) : ''
+    message.value = label
+      ? `已上传并识别：${ds.name}（${label}）`
+      : `已上传：${ds.name}（结构识别未完成，可删除后重试）`
     file.value = null
     if (fileInput.value) fileInput.value.value = ''
     await loadList()
@@ -135,9 +169,15 @@ async function runPreprocess() {
   if (!selectedId.value || preprocessing.value) return
   preprocessing.value = true
   preprocessResult.value = null
-  const steps = stepOptions
-    .filter((s) => selectedSteps.value.has(s.key))
-    .map((s) => ({ method: s.method, columns: ['*'], params: s.params }))
+  const steps: Record<string, unknown>[] = []
+  if (imputeMethod.value !== 'none') {
+    steps.push({ method: 'impute', columns: ['*'], params: { strategy: imputeMethod.value } })
+  }
+  for (const s of stepOptions) {
+    if (selectedSteps.value.has(s.key)) {
+      steps.push({ method: s.method, columns: ['*'], params: s.params })
+    }
+  }
   try {
     preprocessResult.value = await preprocessDataset(selectedId.value, steps, trainRatio.value)
   } catch (err) {
@@ -200,7 +240,6 @@ onMounted(loadList)
   <div class="data-page">
     <div class="wrap">
       <header class="page-head">
-        <div class="eyebrow">模块 2 · 数据分析与预处理</div>
         <h1 class="title">数据分析与预处理</h1>
         <p class="sub">
           上传 CSV / Excel / Parquet / NPZ，自动识别时间列、节点与特征，分析缺失、异常、相关性、趋势、周期与平稳性，并执行预处理。
@@ -249,7 +288,7 @@ onMounted(loadList)
                 <span class="ds-name">{{ d.name }}</span>
                 <span class="ds-meta mono">
                   {{ d.format.toUpperCase() }} · {{ fmtSize(d.size_bytes) }} ·
-                  {{ d.schema?.shape?.rows ?? 0 }}×{{ d.schema?.shape?.cols ?? 0 }}
+                  {{ shapeLabel(d.schema) }}
                 </span>
                 <span class="ds-status" :class="d.status">{{ d.status }}</span>
               </button>
@@ -266,11 +305,11 @@ onMounted(loadList)
 
         <div v-if="detailSchema" class="schema-grid">
           <div class="spec"><span class="k mono">时间列</span><span class="v">{{ detailSchema.time_col || '未识别（用行号）' }}</span></div>
-          <div class="spec"><span class="k mono">目标 / 节点</span><span class="v">{{ detailSchema.target_cols.join('、') || '—' }} · {{ detailSchema.nodes }}</span></div>
+          <div class="spec"><span class="k mono">目标 / 节点</span><span class="v">{{ is3d ? `${detailSchema.nodes} 节点 × ${detailSchema.features} 特征` : ((detailSchema.target_cols || []).join('、') || '—') + ' · ' + (detailSchema.nodes ?? '—') }}</span></div>
           <div class="spec"><span class="k mono">采样间隔</span><span class="v">{{ fmtInterval(detailSchema.interval_seconds) }} · {{ detailSchema.regular ? '规则' : '不规则' }}</span></div>
-          <div class="spec"><span class="k mono">形状</span><span class="v">{{ detailSchema.shape.rows }} 行 × {{ detailSchema.shape.cols }} 列</span></div>
-          <div class="spec"><span class="k mono">缺失率</span><span class="v">{{ (detailSchema.missing_rate * 100).toFixed(2) }}%</span></div>
-          <div class="spec"><span class="k mono">特征数</span><span class="v">{{ detailSchema.features }}</span></div>
+          <div class="spec"><span class="k mono">形状</span><span class="v">{{ is3d ? `时间 ${detailSchema.array_shape?.[0]} × 节点 ${detailSchema.array_shape?.[1]} × 特征 ${detailSchema.features}` : `${detailSchema.shape?.rows ?? '?'} 行 × ${detailSchema.shape?.cols ?? '?'} 列` }}</span></div>
+          <div class="spec"><span class="k mono">缺失率</span><span class="v">{{ ((detailSchema.missing_rate ?? 0) * 100).toFixed(2) }}%</span></div>
+          <div class="spec"><span class="k mono">特征数</span><span class="v">{{ detailSchema.features ?? '—' }}</span></div>
         </div>
 
         <div class="table-wrap">
@@ -371,6 +410,16 @@ onMounted(loadList)
 
         <div class="preprocess">
           <h3 class="sub-title">预处理</h3>
+          <div class="impute-row">
+            <label class="field-label mono impute-label">缺失值填充</label>
+            <select v-model="imputeMethod" class="field impute-select">
+              <option value="none">不填充</option>
+              <option v-for="o in imputeOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
+            </select>
+          </div>
+          <p v-if="advancedImpute" class="hint mono">
+            高级方法将处理「所有有缺失的列」，数据量大（如 pems04）时可能较慢，请耐心等待。
+          </p>
           <div class="step-list">
             <label v-for="s in stepOptions" :key="s.key" class="step">
               <input type="checkbox" :checked="selectedSteps.has(s.key)" @change="toggleStep(s.key)" />
@@ -381,7 +430,11 @@ onMounted(loadList)
             <label class="ratio">训练集比例
               <input v-model.number="trainRatio" type="number" min="0.5" max="0.95" step="0.05" class="field ratio-input" />
             </label>
-            <button class="btn signal" :disabled="preprocessing || selectedSteps.size === 0" @click="runPreprocess">
+            <button
+              class="btn signal"
+              :disabled="preprocessing || (selectedSteps.size === 0 && imputeMethod === 'none')"
+              @click="runPreprocess"
+            >
               {{ preprocessing ? '处理中…' : '执行预处理' }}
             </button>
           </div>
@@ -396,14 +449,12 @@ onMounted(loadList)
               </span>
             </div>
             <div class="kv-row"><span>处理步骤</span><span class="mono">{{ (preprocessResult.applied || []).length }} 项</span></div>
-            <a
-              v-if="preprocessResult.download_url"
-              class="btn ghost"
-              :href="preprocessResult.download_url"
-              download
-            >
-              <AppIcon name="download" :size="15" /> 下载处理后数据
-            </a>
+            <template v-if="preprocessResult.download_url">
+              <p class="pr-note">预处理已完成，可下载处理后的数据集（CSV，含时间索引列）。</p>
+              <a class="download-btn" :href="preprocessResult.download_url" download>
+                <AppIcon name="download" :size="16" /> 下载处理后数据（CSV）
+              </a>
+            </template>
             <p v-if="preprocessResult.error" class="note err">{{ preprocessResult.error }}</p>
           </div>
         </div>
@@ -811,6 +862,30 @@ onMounted(loadList)
   font-weight: 700;
 }
 
+.impute-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.impute-label {
+  margin: 0;
+  min-width: 72px;
+}
+
+.impute-select {
+  max-width: 240px;
+  height: 34px;
+}
+
+.hint {
+  margin: 0 0 12px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
 .step-list {
   display: flex;
   flex-wrap: wrap;
@@ -857,18 +932,30 @@ onMounted(loadList)
   background: var(--color-surface-subtle);
 }
 
-.pr-result .btn.ghost {
+.pr-note {
+  margin: 4px 0 0;
+  font-size: var(--fs-2);
+  color: var(--text-2);
+}
+
+.download-btn {
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 14px;
-  border: 1px solid var(--color-accent-border);
+  gap: 8px;
+  height: 38px;
+  padding: 0 16px;
   border-radius: 9px;
-  color: var(--brand);
-  font-size: var(--fs-2);
+  background: var(--brand);
+  color: #fff;
+  font-size: var(--fs-3);
+  font-weight: 600;
   text-decoration: none;
+  transition: background var(--motion-click) var(--motion-ease-out);
+}
+
+.download-btn:hover {
+  background: var(--color-accent-hover);
 }
 
 @media (max-width: 900px) {

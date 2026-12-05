@@ -26,6 +26,9 @@ skills-lock.json
 deploy/models/
 deploy/test_paper.pdf
 
+# Local datasets (user data, not source)
+*.npz
+
 # OS
 .DS_Store
 Thumbs.db

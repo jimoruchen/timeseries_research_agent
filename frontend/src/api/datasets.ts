@@ -17,6 +17,10 @@ export interface DatasetSchema {
   interval_seconds: number | null
   regular: boolean
   missing_rate: number
+  ndim?: number
+  array_shape?: number[]
+  time_steps?: number
+  layout?: string
 }
 
 export interface DatasetItem {

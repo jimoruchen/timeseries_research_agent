@@ -68,6 +68,55 @@ class LLMClient:
             raise LLMError(f"Upstream {resp.status_code}: {resp.text[:500]}")
         return _extract_text(resp.json())
 
+    async def complete_answer(
+        self, messages: list[dict], session_id: str, max_tokens: int | None = None
+    ) -> str:
+        """Like complete(), but never returns reasoning and auto-continues if truncated."""
+        convo = list(messages)
+        collected = ""
+        for step in range(5):
+            payload = self._payload(convo, max_tokens, stream=False)
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                resp = await client.post(
+                    f"{self.base_url}/v1/messages", headers=self._headers(session_id), json=payload
+                )
+            if resp.status_code >= 400:
+                raise LLMError(f"Upstream {resp.status_code}: {resp.text[:500]}")
+            data = resp.json()
+            blocks = data.get("content") or []
+            chunk = "".join(
+                b.get("text", "")
+                for b in blocks
+                if isinstance(b, dict) and b.get("type") == "text"
+            ).strip()
+            stop = data.get("stop_reason")
+
+            if chunk:
+                collected += chunk if not collected else "\n" + chunk
+
+            if stop != "max_tokens":
+                if collected:
+                    return collected
+                if any(isinstance(b, dict) and b.get("type") == "thinking" for b in blocks):
+                    raise LLMError(
+                        "模型只返回了推理内容而没有正文（可能 token 预算不足导致正文被截断），请重试。"
+                    )
+                raise LLMError("模型未返回内容。")
+
+            # Truncated by token limit: continue from where it stopped.
+            if not chunk and not collected:
+                raise LLMError("模型仅返回推理内容（max_tokens 截断），请重试。")
+            if step == 4:
+                break
+            convo = convo + [
+                {"role": "assistant", "content": collected},
+                {
+                    "role": "user",
+                    "content": "请从上面正文的截断处无缝续写剩余内容，只输出后续正文；不要重复已写内容，不要添加解释。继续遵守：引用用 [n]、Markdown、不得编造。",
+                },
+            ]
+        return collected
+
     async def stream(
         self, messages: list[dict], session_id: str, max_tokens: int | None = None
     ) -> AsyncIterator[str]:

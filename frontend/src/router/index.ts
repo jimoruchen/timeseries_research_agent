@@ -3,6 +3,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import ChatView from '@/views/ChatView.vue'
 import DataView from '@/views/DataView.vue'
 import KnowledgeView from '@/views/KnowledgeView.vue'
+import LiteratureView from '@/views/LiteratureView.vue'
 import ModulePlaceholder from '@/views/ModulePlaceholder.vue'
 import WorkbenchView from '@/views/WorkbenchView.vue'
 
@@ -32,8 +33,8 @@ const router = createRouter({
     {
       path: '/literature',
       name: 'literature',
-      component: ModulePlaceholder,
-      meta: { nav: '', title: '文献与开题辅助', desc: '文献综述、研究现状分析与开题报告撰写。', icon: 'book' },
+      component: LiteratureView,
+      meta: { nav: 'literature', title: '文献与开题' },
     },
     {
       path: '/repro',

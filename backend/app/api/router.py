@@ -8,6 +8,8 @@ from app.api.routes import (
     experiments,
     health,
     journals,
+    literature,
+    mcp,
     modules,
     papers,
     rag,
@@ -23,6 +25,8 @@ api_router.include_router(papers.router)
 api_router.include_router(journals.router)
 api_router.include_router(rag.router)
 api_router.include_router(datasets.router)
+api_router.include_router(literature.router)
+api_router.include_router(mcp.router)
 api_router.include_router(repro.router)
 api_router.include_router(experiments.router)
 api_router.include_router(experiences.router)
