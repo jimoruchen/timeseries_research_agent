@@ -1,4 +1,5 @@
 import hashlib
+import html
 import os
 import uuid
 
@@ -16,14 +17,18 @@ from app.rag.pipeline import ingest_paper, mark_index_dirty, refresh_insights
 router = APIRouter(prefix="/papers", tags=["papers"])
 
 
+def _decode(text: str | None) -> str:
+    return html.unescape(text or "")
+
+
 def _paper_dict(paper: Paper, model_name: str = "") -> dict:
     return {
         "id": paper.id,
-        "title": paper.title,
-        "authors": paper.authors,
+        "title": _decode(paper.title),
+        "authors": _decode(paper.authors),
         "year": paper.year,
-        "venue": paper.venue,
-        "model_name": model_name,
+        "venue": _decode(paper.venue),
+        "model_name": _decode(model_name),
         "status": paper.status,
         "created_at": paper.created_at.isoformat() if paper.created_at else None,
     }

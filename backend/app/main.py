@@ -13,6 +13,7 @@ from app.db.engine import init_db
 async def lifespan(_app: FastAPI):
     os.makedirs(settings.upload_dir, exist_ok=True)
     os.makedirs(settings.dataset_dir, exist_ok=True)
+    os.makedirs(settings.pptx_dir, exist_ok=True)
     init_db()
     yield
 

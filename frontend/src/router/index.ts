@@ -5,6 +5,7 @@ import DataView from '@/views/DataView.vue'
 import KnowledgeView from '@/views/KnowledgeView.vue'
 import LiteratureView from '@/views/LiteratureView.vue'
 import ModulePlaceholder from '@/views/ModulePlaceholder.vue'
+import PptView from '@/views/PptView.vue'
 import WorkbenchView from '@/views/WorkbenchView.vue'
 
 const router = createRouter({
@@ -35,6 +36,12 @@ const router = createRouter({
       name: 'literature',
       component: LiteratureView,
       meta: { nav: 'literature', title: '文献与开题' },
+    },
+    {
+      path: '/ppt',
+      name: 'ppt',
+      component: PptView,
+      meta: { title: '论文转PPT' },
     },
     {
       path: '/repro',

@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     allowed_dataset_formats: str = "csv,xlsx,parquet,npz"
     analysis_max_rows: int = 200000
 
+    # Paper-to-PPT (module 3 side feature).
+    pptx_dir: str = "/app/uploads/pptx"
+
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     @property

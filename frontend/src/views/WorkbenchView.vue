@@ -16,7 +16,7 @@ function go(to?: string) {
 const quickStart = [
   { icon: 'chart', title: '数据分析与预处理', desc: '探索数据特征，处理缺失与异常值', to: '/data' },
   { icon: 'document', title: '文献综述与开题辅助', desc: '梳理研究现状，生成开题报告', to: '/literature' },
-  { icon: 'presentation', title: '论文转 PPT', desc: '一键生成专业的学术演示文稿', to: '/workbench' },
+  { icon: 'presentation', title: '论文转 PPT', desc: '一键生成专业的学术演示文稿', to: '/ppt' },
   { icon: 'image', title: 'Nature Skill 画图', desc: '根据公式/论文生成高质量图表', to: '/workbench' },
   { icon: 'table', title: '数据可视化', desc: '选择数据与图表类型，生成可视化', to: '/data' },
   { icon: 'code', title: '代码复现与实验', desc: '配置环境，运行代码，验证结果', to: '/repro' },

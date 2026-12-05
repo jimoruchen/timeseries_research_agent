@@ -12,6 +12,7 @@ from app.api.routes import (
     mcp,
     modules,
     papers,
+    ppt,
     rag,
     repro,
 )
@@ -22,6 +23,7 @@ api_router.include_router(health.router)
 api_router.include_router(modules.router)
 api_router.include_router(chat.router)
 api_router.include_router(papers.router)
+api_router.include_router(ppt.router)
 api_router.include_router(journals.router)
 api_router.include_router(rag.router)
 api_router.include_router(datasets.router)
